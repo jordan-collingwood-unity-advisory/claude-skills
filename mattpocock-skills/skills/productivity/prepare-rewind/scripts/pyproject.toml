@@ -1,0 +1,13 @@
+[project]
+name = "rewind-point"
+version = "0.1.0"
+description = "Lists the user's messages in an agent's session log with the context before each, for choosing a rewind point"
+requires-python = ">=3.10"
+dependencies = []
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["rewind_point"]
