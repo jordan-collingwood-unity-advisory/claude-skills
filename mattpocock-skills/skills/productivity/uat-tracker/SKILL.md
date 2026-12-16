@@ -17,7 +17,7 @@ The work is a series of sessions around one **rewind point**, set at the end of 
 | Issues | Raises a tracker issue per group | A rewind to the point |
 | Work | Works one group, or several once few remain | A commit and a rewind to the point |
 
-Everything read before the rewind point stays in context for every later session, so planning stays light and the deep research happens inside each group's own session. A session ends by calling the Skill tool with "prepare-rewind"; the user rewinds to the rewind point and resumes with carry-on-rewind.
+Everything read before the rewind point is carried into every later session, so before it use as few tokens as possible: the sheet's rows, the worklist and the build skills, nothing else. Investigation, including a question about one row that arrives during planning, belongs in that row's group session, where the next rewind discards it. A session ends by calling the Skill tool with "prepare-rewind"; the user rewinds to the rewind point and resumes with carry-on-rewind.
 
 ## Release notes, after every production deploy
 
@@ -94,7 +94,7 @@ Sheet protection is the wrong tool here, because Excel will not sort a protected
    - **Waiting**: the user's rows whose own part is done and which wait only on another owner's part, and rows at the built status, which wait only on a deploy; each closes once it is live where the testers test.
    - **Others**: each other owner's open row count and their top-priority rows, as a suggestion. A row with halves in two layers sits in the worklist and in its other owner's list.
 4. **Order by priority.** Take every row at the top priority, then the next, then the next. Within a priority the order is yours to propose. Raise any row whose priority looks wrong against the config's meanings and say why: the user decides, and only a priority they agree is written, with `write --priority`. A theme that several different testers raise, closed rows included, is clearly an important point for the people using the product: propose its rows for the top priority. Count testers, not rows, since one person logging the same thing five times is one voice.
-5. **Group for investigation.** Group rows that look like one cause: one issue may cover rows 1, 8 and 22. This is a starting point for investigation, not a build plan. Read the code a row points at, and use at most a couple of subagents.
+5. **Group for investigation.** Group rows that look like one cause: one issue may cover rows 1, 8 and 22. This is a starting point for investigation, not a build plan. Group from what `rows` printed alone; a wrong grouping is corrected in the group's session.
 6. **Grill.** Call the Skill tool with "grilling" and ask as much as the worklist needs, front-loaded: which rows are in, the groups, the order, what waits. Ask in rounds where an answer opens new questions.
 7. **Fix the worklist.** Write it in chat as a table: group, row IDs, each row in plain words, priority, any existing issue, and why the rows are grouped. Record it in the `rewind-durable` file.
 8. **Load the build skills, then set the point.** Once the user agrees the worklist, call the Skill tool four times, for "implement", "grilling", "domain-modeling" and "design-decision", and start no ticket: loaded here, above the point, every group's session has them without loading them again. Then end your message with a line of its own opening `**Rewind point.**`, saying the worklist and the skills above hold for the series.

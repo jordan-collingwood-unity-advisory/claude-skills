@@ -1,14 +1,10 @@
 ---
 name: extract-design-md
 description: >-
-  Extract a comprehensive design system (DESIGN.md) directly from frontend source
-  code, React, Vue, Svelte, Angular, plain HTML/CSS, or any web framework. Analyzes
-  component files, stylesheets, Tailwind configs, theme definitions, and design tokens
-  to produce a rich, Stitch-compatible design system document. Use this skill whenever
-  the user wants to reverse-engineer a design system from an existing codebase, audit
-  the visual language of a project, extract design tokens from source files, or
-  understand the styling patterns in a frontend repo, even if they just say "what
-  does this app look like?" or "pull out the design from this code."
+  Extract a design system (DESIGN.md) from frontend source code in any web framework, or
+  from a live website. Use when the user wants to reverse-engineer or audit a project's
+  visual language, pull out its design tokens, or turn a site they have no source for into
+  a DESIGN.md.
 allowed-tools:
   - "stitch*:*"
   - "Bash"
@@ -46,6 +42,9 @@ setups), so it works when the app cannot be run: dependencies missing, a broken 
 ## Workflow
 
 ### Phase 1: Project Discovery
+
+**Only a website URL, no source?** Follow [references/live-url.md](references/live-url.md) in place of
+this phase, then continue with Phase 2.
 
 Start by understanding what you're working with. This determines which
 extraction patterns to use.
@@ -268,7 +267,8 @@ Synthesize the extraction into actionable prompts for Stitch:
 
 Write the file in Google's open DESIGN.md format, at `docs/DESIGN.md`, the one place the `ui-dev` skill
 and the style checker look for it. `ui-dev`'s `references/design-file.md` has the format in full; the
-example at [examples/DESIGN.md](examples/DESIGN.md) is a filled one.
+example at [examples/DESIGN.md](examples/DESIGN.md) is a filled one. If `docs/DESIGN.md` already exists,
+leave it as it is, report where the code differs from it, and ask.
 
 The file starts with the block of exact values (`name`, and `colors` with at least `primary`), because
 that block is what every tool reads and a file without it sets nothing. Then the format's sections, with

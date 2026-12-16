@@ -5,7 +5,7 @@ and native surfaces handled by the skills beside the design skill. One design sk
 by what the visitor is there to do, hands motion to Emil Kowalski's skills, drives Google Stitch
 through its MCP server, and runs the Impeccable detector quietly after every edit.
 
-This folder is the source. It is part of the skills repository (`sumdog-millionaire/claude-skills`),
+This folder is the source. It is part of the skills repository (`sumdog-millionaire/bsummers-skills`),
 which is cloned in place at `~/.claude/skills/`, and Claude Code loads this folder as a plugin on
 every session, hooks included. Edit here, then commit and push from `~/.claude/skills/`.
 
@@ -14,7 +14,8 @@ every session, hooks included. Edit here, then commit and push from `~/.claude/s
 | Path | Holds |
 |---|---|
 | `skills/ui-dev/` | the design skill: a short body that reads the brief and picks a mode, plus references loaded on demand |
-| `skills/animate`, `animate-expo`, `review-animations`, `improve-animations`, `pick-ui-library`, `prototype`, `apple-design`, `write-swift` | Emil Kowalski's skills, vendored; `ui-dev` hands all interface motion to `animate` |
+| `skills/animate`, `animate-expo`, `choreograph`, `gestures`, `animation-performance`, `interrupt-ui`, `remove-animations`, `review-animations`, `improve-animations`, `apple-design` | Emil Kowalski's motion skills, vendored; `ui-dev` hands all interface motion to `animate` |
+| `skills/break-ui`, `fix-layout-shift`, `mobile-native`, `pick-ui-library`, `prototype`, `learn-taste`, `write-swift`, `ask-emil` | Emil Kowalski's other skills, vendored; `ask-emil` says which of his to use |
 | `skills/extract-static-html`, `upload-to-stitch`, `extract-design-md`, `react-components` | four of Google's Stitch skills, vendored: capture a running screen as one HTML file, post images and HTML to Stitch over REST, read a DESIGN.md out of existing source, turn a Stitch screen into React |
 | `skills/ux-playbook/` | how components and screens behave: loading, errors, forms, empty states, success feedback, partial failure, button states, placement, choices, progressive disclosure; `ui-dev` takes it at the brief, the Stitch hand-over, the state pass and verification, and any UX review can load it alone |
 | `skills/upstream-review/` | the maintenance skill: walks `upstream.json`, diffs each source since the reviewed commit, proposes adopt, adapt or skip |
@@ -47,8 +48,12 @@ and `/ui-dev:upstream-review` runs the maintenance pass.
 Create an API key in Stitch settings, then:
 
 ```powershell
-claude mcp add stitch --transport http https://stitch.googleapis.com/mcp --header "X-Goog-Api-Key: <key>" -s user
+claude mcp add stitch --transport http https://stitch.googleapis.com/mcp/v1 --header "X-Goog-Api-Key: <key>" -s user
 ```
+
+The address names version 1 on purpose: version 2 returns no screenshot of a screen, and the design
+skill works from screenshots. If `stitch` is already registered without `/v1`, run
+`claude mcp remove stitch -s user` first.
 
 The same key goes in `.env` for the upload script. Nothing here stores it anywhere else.
 
@@ -78,5 +83,5 @@ replaced wholesale; vendored copies keep their local edits.
 ## Attribution
 
 Taste by Leonxlnx (MIT, `LICENSE`), Emil Kowalski's skills (MIT), Impeccable by Paul Bakaus
-(Apache 2.0, used as a pinned executable), and Google's Stitch skills (Apache 2.0). Commits reviewed
-are in `upstream.json`.
+(Apache 2.0, used as a pinned executable), and Google's Stitch skills (Apache 2.0). The last three
+licences are in `licenses/`. Commits reviewed and changes made are in `upstream.json`.

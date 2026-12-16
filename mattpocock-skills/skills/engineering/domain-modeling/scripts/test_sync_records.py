@@ -13,12 +13,33 @@ ADR = "---\nstatus: accepted\ndate: 2026-10-17\narea: structure\nsub_area: techn
 
 
 def register(*rows: str) -> str:
-    """A valid register; each row is 'D2 ben' (id and statement), and a status of BAD makes it fail the check."""
+    """A valid register; each row is 'D2 ben' (id and statement), 'D3 ben replaces D2', or 'D4 BAD' to make it fail the check."""
     lines = []
     for row in rows:
         number, statement = row.split(" ", 1) if " " in row else (row, "seed")
+        statement, _, replaced = statement.partition(" replaces ")
         status = "BAD" if statement == "BAD" else "accepted"
-        cells = [number, status, "system", "delivery", "testing", "", "should", "low", "no", "no", "2026-10-17", statement, "", "the other way", "", "", "", "", ""]
+        cells = [
+            number,
+            status,
+            "system",
+            "delivery",
+            "testing",
+            "",
+            "should",
+            "low",
+            "no",
+            "no",
+            "2026-10-17",
+            statement,
+            "",
+            "the other way",
+            "",
+            "",
+            replaced,
+            "",
+            "",
+        ]
         lines.append(",".join(f'"{cell}"' for cell in cells) + "\n")
     return HEADER + "".join(lines)
 
@@ -58,6 +79,126 @@ def on_main(seed: Path, rel: str) -> str:
 def commit_count(seed: Path) -> int:
     run(seed, "git", "pull", "-q")
     return int(run(seed, "git", "rev-list", "--count", "HEAD").stdout)
+
+
+def check_replacing(base: Path, remote: Path, seed: Path, rows: list[str]) -> None:
+    """A replaced record leaves main when its successor names it, and no other checkout brings it back."""
+    reg, old_adr, new_adr = "docs/ddr/register.csv", "docs/adr/0001-x.md", "docs/adr/0005-y.md"
+    people = [clone(base, remote, name) for name in ("replacer", "idle", "editor")]
+    for person in people:
+        run(person, "git", "checkout", "-q", "-b", "records")
+        assert hook("prompt", person).returncode == 0
+    replacer, idle, editor = people
+
+    (replacer / old_adr).unlink()
+    assert hook("stop", replacer).returncode == 0 and on_main(seed, old_adr) == ADR, "an ADR deleted with no successor stays on main"
+    assert hook("prompt", replacer).returncode == 0 and (replacer / old_adr).read_text() == ADR, "and comes back at the next turn"
+
+    kept = [row for row in rows if row != "D20 ben"]
+    (replacer / reg).write_text(register(*rows, "D30 new replaces D20"))
+    assert "D20, which is still there" in json.loads(hook("stop", replacer).stdout)["systemMessage"], "a replaced row left in place is refused"
+    (replacer / reg).write_text(register(*kept, "D30 new replaces D20;ADR-0001"))
+    (replacer / old_adr).unlink()
+    (replacer / new_adr).write_text(ADR)
+    result = hook("stop", replacer)
+    assert result.returncode == 0 and not result.stdout, result.stdout
+    assert on_main(seed, reg) == register(*kept, "D30 new replaces D20;ADR-0001"), "the replaced row leaves main"
+    assert not (seed / old_adr).exists() and (seed / new_adr).exists(), "the replaced ADR leaves main"
+
+    count = commit_count(seed)
+    assert hook("stop", idle).returncode == 0 and commit_count(seed) == count, "an older checkout does not push the replaced records back"
+    assert hook("prompt", idle).returncode == 0
+    assert (idle / reg).read_text() == on_main(seed, reg) and not (idle / old_adr).exists(), "and loses them at its next turn"
+
+    (editor / old_adr).write_text(ADR.replace("# x", "# edited"))
+    (editor / reg).write_text(register(*kept, "D20 edited"))
+    run(editor, "git", "fetch", "-q", "origin", "main")
+    run(editor / ".git/records-sync", "git", "checkout", "-q", "--detach", "-f", "origin/main")
+    notice = json.loads(hook("stop", editor).stdout)["systemMessage"]
+    assert "D20" in notice and old_adr in notice, "an edit to a replaced record stops the push and names the record"
+    assert commit_count(seed) == count and "# edited" in (editor / old_adr).read_text(), "main is untouched and the edit is kept"
+
+    (idle / new_adr).unlink()
+    (idle / "docs/adr/0006-z.md").write_text(ADR.replace("sub_area: technology", "sub_area: technology\nsupersedes: ADR-0005"))
+    assert hook("stop", idle).returncode == 0 and on_main(seed, "docs/adr/0006-z.md"), "an ADR names what it replaces in its front matter"
+    assert not (seed / new_adr).exists()
+
+    current = on_main(seed, reg)
+    first = run(seed, "git", "rev-list", "--max-parents=0", "HEAD").stdout.strip()
+    lagging = clone(base, remote, "lagging")
+    run(lagging, "git", "checkout", "-q", "-b", "lagging", first)
+    (lagging / reg).write_text(register(*[row.replace("D21 committed", "D21 late") for row in rows]))
+    (lagging / old_adr).parent.mkdir(parents=True)
+    (lagging / old_adr).write_text(ADR)
+    run(lagging, "git", "add", "-A")
+    run(lagging, "git", "commit", "-q", "-m", "records as main held them earlier")
+    count = commit_count(seed)
+    for event in ("prompt", "stop"):
+        assert not hook(event, lagging).stdout
+    assert commit_count(seed) == count, "a branch carrying main's older records neither restores nor reverts any"
+    assert (lagging / reg).read_text() == current and not (lagging / old_adr).exists()
+
+    (replacer / "docs/adr/0007-new.md").write_text(ADR)
+    (replacer / reg).write_text(current + register("D21 twice").removeprefix(HEADER))
+    assert "D21 twice" in json.loads(hook("stop", replacer).stdout)["systemMessage"]
+    (replacer / reg).write_text(current)
+    assert hook("stop", replacer).returncode == 0 and on_main(seed, "docs/adr/0007-new.md") == ADR, "a failed run leaves nothing behind to hide a new ADR"
+
+    assert hook("prompt", replacer).returncode == 0
+    undone = register(*rows, "D31 undo replaces D30")
+    (seed / reg).write_text(undone)
+    run(seed, "git", "commit", "-qam", "the replacement is undone on main")
+    run(seed, "git", "push", "-q")
+    for event in ("stop", "prompt", "stop"):
+        assert not hook(event, replacer).stdout
+    assert on_main(seed, reg) == undone == (replacer / reg).read_text(), "a checkout still holding the old successor deletes nothing"
+
+    (replacer / "docs/adr/0007-new.md").rename(replacer / "docs/adr/0007-mine.md")
+    assert "share a number" in json.loads(hook("stop", replacer).stdout)["systemMessage"], "a second ADR under one number is refused"
+    assert on_main(seed, "docs/adr/0007-new.md") == ADR and not (seed / "docs/adr/0007-mine.md").exists(), "and main keeps the first"
+    (replacer / "docs/adr/0007-mine.md").unlink()
+    assert "share a number" in hook("prompt", replacer).stdout, "the next prompt tells the agent, and restores the first"
+
+    for text in ("one", "two"):
+        assert not hook("prompt", replacer).stdout
+        (replacer / "docs/adr/0007-new.md").write_text(ADR + text)
+        assert not hook("stop", replacer).stdout
+    assert not hook("prompt", replacer).stdout
+    (replacer / "docs/adr/0007-new.md").write_text(ADR + "one")
+    run(replacer, "git", "add", "-A")
+    run(replacer, "git", "commit", "-q", "-m", "back to the first wording")
+    (replacer / "docs/adr/0008-beside.md").write_text(ADR)
+    notice = json.loads(hook("stop", replacer).stdout)["systemMessage"]
+    assert "0007-new.md" in notice and on_main(seed, "docs/adr/0007-new.md") == ADR + "two", (
+        "an older text may be git's doing, so main's stands and the user is told"
+    )
+    assert on_main(seed, "docs/adr/0008-beside.md") == ADR, "and the turn's other records still go"
+    assert "0007-new.md" in hook("prompt", replacer).stdout and (replacer / "docs/adr/0007-new.md").read_text() == ADR + "two"
+
+    run(replacer, "git", "add", "-A")
+    run(replacer, "git", "commit", "-q", "-m", "main's records")
+    assert run(replacer, "git", "merge", "-q", "--no-edit", "origin/main").returncode == 0
+    (replacer / "docs/adr/0007-new.md").write_text(ADR + "one")
+    run(replacer, "git", "commit", "-qam", "back to the first wording on purpose")
+    assert not hook("stop", replacer).stdout and on_main(seed, "docs/adr/0007-new.md") == ADR + "one", "a branch that has merged main's text may go back"
+
+    toggled = clone(base, remote, "toggled")
+    first_one = run(seed, "git", "log", "--format=%H", "--", "docs/adr/0007-new.md").stdout.split()[-2]
+    assert run(toggled, "git", "checkout", "-q", "-b", "toggled", first_one).returncode == 0
+    assert (toggled / "docs/adr/0007-new.md").read_text() == ADR + "one", "the branch starts where main first held this wording"
+    (toggled / "docs/adr/0007-new.md").write_text(ADR + "two")
+    assert run(toggled, "git", "commit", "-qam", "main's second wording, as the hook gave it").returncode == 0
+    for event in ("prompt", "stop"):
+        hook(event, toggled)
+    assert on_main(seed, "docs/adr/0007-new.md") == ADR + "one", "a branch still holding the wording main has left does not bring it back"
+
+    run(replacer, "git", "checkout", "-q", "-b", "side", "HEAD~1")
+    (replacer / "docs/adr/0007-new.md").write_text(ADR + "side")
+    run(replacer, "git", "add", "-A")
+    run(replacer, "git", "commit", "-q", "-m", "side")
+    run(replacer, "git", "merge", "-q", "records")
+    count = commit_count(seed)
+    assert "in conflict" in json.loads(hook("stop", replacer).stdout)["systemMessage"] and commit_count(seed) == count, "conflict markers never reach main"
 
 
 def main() -> None:
@@ -106,7 +247,7 @@ def main() -> None:
     assert "check failed" not in hook("prompt", ben).stdout, "and only once"
     assert edit(ben, reg, register("D1", "D2 ben", "D3 alex", "D4 ben")).returncode == 0, "the fix goes through"
     assert on_main(seed, reg) == register("D1", "D2 ben", "D3 alex", "D4 ben")
-    assert not (ben / ".git/records-base/stop-failure.json").exists(), "a push that works clears the failure, so a later one is reported afresh"
+    assert not (ben / ".git/records-base/stop-message.json").exists(), "a push that works clears the failure, so a later one is reported afresh"
 
     assert hook("prompt", alex).returncode == 0
     (alex / reg).write_text(register("D1", "D2 ben", "D3 alex", "D4 ben", "D5 alex"))
@@ -177,7 +318,9 @@ def main() -> None:
     run(late, "git", "checkout", "-q", "-b", "late", first)
     (late / reg).write_text(register("D1", "D21 late"))
     run(late, "git", "commit", "-qam", "a decision made while the hook was off")
-    assert hook("prompt", late).returncode == 0 and (late / reg).read_text() == register("D1", "D21 late"), "switching the hook on keeps a committed row main lacks"
+    assert hook("prompt", late).returncode == 0 and (late / reg).read_text() == register("D1", "D21 late"), (
+        "switching the hook on keeps a committed row main lacks"
+    )
     assert hook("stop", late).returncode == 0
     assert on_main(seed, reg) == register(*latest, "D20 old", "D21 late"), "and pushes it"
 
@@ -205,7 +348,9 @@ def main() -> None:
 
     run(ben, "git", "remote", "set-url", "origin", str(base / "missing.git"))
     result = hook("prompt", ben)
-    assert result.returncode == 0 and "fetch" in result.stdout and "investigate" in result.stdout, "a failed refresh tells the agent and lets the prompt through"
+    assert result.returncode == 0 and "fetch" in result.stdout and "investigate" in result.stdout, (
+        "a failed refresh tells the agent and lets the prompt through"
+    )
     run(ben, "git", "remote", "set-url", "origin", str(remote))
 
     lock = ben / ".git/worktrees/records-sync/index.lock"
@@ -243,6 +388,8 @@ def main() -> None:
     assert hook("stop", disabled).returncode == 0
     assert on_main(seed, paused) == ADR, "re-enabling publishes the preserved edits"
 
+    check_replacing(base, remote, seed, [*latest, "D20 ben", "D21 committed"])
+
     other = base / "other"
     run(base, "git", "init", "-q", "other")
     for folder in (other, Path(tempfile.mkdtemp())):
@@ -251,10 +398,7 @@ def main() -> None:
             assert result.returncode == 0 and not result.stdout and not result.stderr, "a project that has not opted in is left alone"
     assert not (other / ".git/records-sync").exists()
     hooks = json.loads((SCRIPT.parents[4] / "hooks/hooks.json").read_text())["hooks"]
-    sync_hooks = {
-        event: [hook for group in groups for hook in group["hooks"] if "sync_records.py" in hook["command"]]
-        for event, groups in hooks.items()
-    }
+    sync_hooks = {event: [hook for group in groups for hook in group["hooks"] if "sync_records.py" in hook["command"]] for event, groups in hooks.items()}
     sync_hooks = {event: commands for event, commands in sync_hooks.items() if commands}
     assert set(sync_hooks) == {"UserPromptSubmit", "Stop"}, "records sync runs only at turn boundaries"
     for event, argument in (("UserPromptSubmit", "prompt"), ("Stop", "stop")):
